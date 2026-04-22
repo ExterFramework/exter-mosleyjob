@@ -109,7 +109,7 @@ RegisterNetEvent("exter-mosleyjob:cl:startJob", function(vehModel, pedPos, vehPo
         
         exports.interact:AddLocalEntityInteraction({
             entity = npcPed,
-            name = name, 
+            name = 'mosley_job_offer', 
             id = interactId..math.random(100, 999),
             distance = 6.0, 
             interactDst = 4.0, 
@@ -119,41 +119,22 @@ RegisterNetEvent("exter-mosleyjob:cl:startJob", function(vehModel, pedPos, vehPo
                     label = "Take Vehicle",
                     action = function(entity, coords, args)
                         if IsAnyVehicleNearPoint(vehPos.x, vehPos.y, vehPos.z, 2.0) then
-                            Notify("Spawn spot is occupied!")
+                            Notify("Spawn spot is occupied!", "error")
                             return
                         end
 
-                        if Config.Framework == 'QBCore' then
-                            exter.Functions.SpawnVehicle(vehModel, function(veh)  
-                                SetEntityHeading(veh, vehPos.w)
-                                SetVehicleEngineOn(veh, false, false)
-                                SetVehicleOnGroundProperly(veh)
-                                SetVehicleNeedsToBeHotwired(veh, false)
-                                    
-                                TriggerEvent("vehiclekeys:client:SetOwner", GetVehicleNumberPlateText(veh))
-                                SetVehicleDoorsLocked(veh, 1)
-                    
-                                local netId = NetworkGetNetworkIdFromEntity(veh)
-                                
-                                TriggerServerEvent("exter-mosleyjob:sv:assignDV", netId, GroupID, interactId)
+                        SpawnJobVehicle(vehModel, vehPos, function(veh)
+                            SetEntityHeading(veh, vehPos.w)
+                            SetVehicleEngineOn(veh, false, false)
+                            SetVehicleOnGroundProperly(veh)
+                            SetVehicleNeedsToBeHotwired(veh, false)
+                            SetVehicleFuel(veh)
+                            GiveVehicleKeys(veh)
+                            SetVehicleDoorsLocked(veh, 1)
 
-                            end, vehPos, true)
-                        else
-                            exter.Game.SpawnVehicle(vehModel, vehPos, vehPos.w, function(veh)
-                                SetEntityHeading(veh, vehPos.w)
-                                SetVehicleEngineOn(veh, false, false)
-                                SetVehicleOnGroundProperly(veh)
-                                SetVehicleNeedsToBeHotwired(veh, false)          
-                    
-                                TriggerEvent("keys:received", GetVehicleNumberPlateText(veh))
-                                SetVehicleDoorsLocked(veh,1)
-                    
-                                local netId = NetworkGetNetworkIdFromEntity(veh)
-                                
-                                TriggerServerEvent("exter-mosleyjob:sv:assignDV", netId, GroupID, interactId)
-                                
-                            end)
-                        end
+                            local netId = NetworkGetNetworkIdFromEntity(veh)
+                            TriggerServerEvent("exter-mosleyjob:sv:assignDV", netId, GroupID, interactId)
+                        end)
                     end,
                 },
             }
@@ -446,7 +427,7 @@ RegisterNetEvent("exter-mosleyjob:cl:updateStatus", function(i, t)
 end)
 
 RegisterNetEvent("exter-mosleyjob:cl:getUpgrades", function(u)  
-    selectedUpgrades = u
+    selectedUpgrades = u or {}
 end)
 
 RegisterNetEvent("exter-mosleyjob:cl:returnVeh", function()
@@ -467,7 +448,7 @@ RegisterNetEvent("exter-mosleyjob:cl:returnVeh", function()
 
             if vehicle then
                 local vehicleCoords = GetEntityCoords(vehicle)
-                local distance = GetDistanceBetweenCoords(vehicleCoords, vehDel, true)
+                local distance = #(vehicleCoords - vec3(vehDel.x, vehDel.y, vehDel.z))
 
                 if distance < 8.0 then
                     TriggerServerEvent("exter-mosleyjob:sv:bridge", GroupID)
@@ -504,7 +485,7 @@ RegisterNetEvent("exter-mosleyjob:cl:bridge", function()
     hasJob = false
 
     Citizen.CreateThread(function()
-        Citizen.Wait(Config.cooldown)
+        Citizen.Wait(Config.Cooldown)
         cooldown = false
     end)
 
@@ -524,7 +505,7 @@ RegisterNetEvent("exter-mosleyjob:cl:assignDV", function(netId, interactId)
         RemoveBlip(blip)
     end
 
-    blip = AddBlipForCoord(Config.mozCoords)
+    blip = AddBlipForCoord(Config.MozCoords)
 
     SetBlipSprite(blip, 225) 
     SetBlipDisplay(blip, 2)

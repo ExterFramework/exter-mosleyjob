@@ -1,87 +1,103 @@
-if Config.Framework == 'QBCore'then
-    exter = exports[Config.FrameworkFolder]:GetCoreObject()
-else
-    exter = exports[Config.FrameworkFolder]:getSharedObject()
+local frameworkName = Bridge.ResolveFramework()
+local inventoryName = Bridge.ResolveInventory()
+
+exter = nil
+
+if frameworkName == 'qbcore' and GetResourceState(Config.FrameworkFolder.qbcore) == 'started' then
+    exter = exports[Config.FrameworkFolder.qbcore]:GetCoreObject()
+elseif frameworkName == 'qbox' and GetResourceState(Config.FrameworkFolder.qbox) == 'started' then
+    exter = exports[Config.FrameworkFolder.qbox]:GetCoreObject()
+elseif frameworkName == 'esx' and GetResourceState(Config.FrameworkFolder.esx) == 'started' then
+    exter = exports[Config.FrameworkFolder.esx]:getSharedObject()
 end
 
 function GetPlayer(src)
-    if Config.Framework == 'QBCore' then
+    if exter and (frameworkName == 'qbcore' or frameworkName == 'qbox') then
         return exter.Functions.GetPlayer(src)
-    else
+    elseif exter and frameworkName == 'esx' then
         return exter.GetPlayerFromId(src)
     end
+
+    return nil
 end
 
 function Notify(src, msg, typ)
-    if Config.Framework == 'QBCore' then
-        exter.Functions.Notify(src, msg, typ)
-    else
-        GetPlayer(src).ShowHelpNotification(msg)
-    end
-end
-
-function GetItembyName(item, p)
-    if Config.Inventory == 'OX' then
-        local itemData = exports.ox_inventory:GetItem(p.PlayerData.source, item, nil, true)
-        return itemData > 0
-    else
-        if Config.Inventory == 'qb-inventory' then
-            return p.Functions.GetItemByName(item)    
-        else
-            local hasItem = false 
-            for k, v in pairs(exter.PlayerData.inventory) do
-                if v.name == item then
-                    hasItem = true
-                    break
-                end
-            end
-            return hasItem
-        end
-    end
-end
-
-function GetPlayerCID(src)
-    if Config.Framework == 'QBCore' then
-        return exter.Functions.GetPlayer(src).PlayerData.citizenid
-    else
-        return exter.GetPlayerFromId(src).identifier
-    end
-end
-
-function GetPlayerCharName(src)
-    local player = GetPlayer(src)
-    if Config.Framework == 'QBCore' then
-        return player.PlayerData.charinfo.firstname.." "..player.PlayerData.charinfo.lastname
-    else
-        return player.getName()
-    end
+    TriggerClientEvent('ox_lib:notify', src, { description = msg, type = typ or 'inform' })
+    TriggerClientEvent('chat:addMessage', src, { args = { '[Mosley]', msg } })
 end
 
 function RegisterCallback(name, func)
-    if Config.Framework == 'QBCore' then
+    if exter and (frameworkName == 'qbcore' or frameworkName == 'qbox') then
         exter.Functions.CreateCallback(name, func)
-    else
+    elseif exter and frameworkName == 'esx' then
         exter.RegisterServerCallback(name, func)
     end
 end
 
-function ItemManager(i, a, o, p, info)
-    if Config.Framework == 'QBCore' then
-        if o == 'remove' then
-            p.Functions.RemoveItem(i,a)
-        else
-            if info then
-                p.Functions.AddItem(i,a, nil, info)
-            else
-                p.Functions.AddItem(i,a)
-            end
-            
+function AddMoney(player, amount)
+    if not player then return end
+
+    if frameworkName == 'qbcore' or frameworkName == 'qbox' then
+        player.Functions.AddMoney('cash', amount, 'mosley-job')
+    elseif frameworkName == 'esx' then
+        player.addAccountMoney('money', amount)
+    end
+end
+
+local function withOxInventory(fn, ...)
+    if GetResourceState('ox_inventory') ~= 'started' then return nil end
+    return fn(...)
+end
+
+function HasItem(player, item)
+    if not player then return false end
+
+    if inventoryName == 'ox_inventory' then
+        local count = withOxInventory(exports.ox_inventory.GetItem, exports.ox_inventory, player.source, item, nil, true)
+        return (count or 0) > 0
+    end
+
+    if frameworkName == 'qbcore' or frameworkName == 'qbox' then
+        return player.Functions.GetItemByName(item) ~= nil
+    elseif frameworkName == 'esx' then
+        local invItem = player.getInventoryItem(item)
+        return invItem and invItem.count and invItem.count > 0
+    end
+
+    return false
+end
+
+function ItemManager(item, amount, operation, player, info)
+    if not player then return false end
+
+    if inventoryName == 'ox_inventory' then
+        if operation == 'remove' then
+            return withOxInventory(exports.ox_inventory.RemoveItem, exports.ox_inventory, player.source, item, amount) or false
         end
-    else
-        if o == 'remove' then
-            p.removeInventoryItem(i, a)
-        else
-            p.addInventoryItem(i, a)
+        return withOxInventory(exports.ox_inventory.AddItem, exports.ox_inventory, player.source, item, amount, info) or false
+    end
+
+    if frameworkName == 'qbcore' or frameworkName == 'qbox' then
+        if operation == 'remove' then
+            return player.Functions.RemoveItem(item, amount)
         end
+        return player.Functions.AddItem(item, amount, false, info)
+    elseif frameworkName == 'esx' then
+        if operation == 'remove' then
+            player.removeInventoryItem(item, amount)
+        else
+            player.addInventoryItem(item, amount)
+        end
+        return true
+    end
+
+    return false
+end
+
+function RegisterUseableItem(item, cb)
+    if exter and (frameworkName == 'qbcore' or frameworkName == 'qbox') then
+        exter.Functions.CreateUseableItem(item, cb)
+    elseif exter and frameworkName == 'esx' then
+        exter.RegisterUsableItem(item, cb)
     end
 end
